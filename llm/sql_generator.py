@@ -19,6 +19,10 @@ SQL_KEYWORDS = (
 )
 
 
+# --------------------------------
+# OLLAMA
+# --------------------------------
+
 def generate_with_ollama(prompt):
 
     url = f"{config.OLLAMA_BASE_URL}/api/chat"
@@ -50,11 +54,15 @@ def generate_with_ollama(prompt):
     return result["message"]["content"]
 
 
+# --------------------------------
+# OPENAI
+# --------------------------------
+
 def generate_with_openai(prompt):
 
     if not config.OPENAI_API_KEY:
         raise ValueError(
-            "OpenAI API key is missing in .env"
+            "OpenAI API key is missing."
         )
 
     client = OpenAI(
@@ -68,6 +76,41 @@ def generate_with_openai(prompt):
 
     return response.output_text
 
+
+# --------------------------------
+# GROQ
+# --------------------------------
+
+def generate_with_groq(prompt):
+
+    if not config.GROQ_API_KEY:
+        raise ValueError(
+            "Groq API key is missing. "
+            "Add GROQ_API_KEY to Streamlit Secrets or .env."
+        )
+
+    client = OpenAI(
+        api_key=config.GROQ_API_KEY,
+        base_url="https://api.groq.com/openai/v1"
+    )
+
+    response = client.chat.completions.create(
+        model=config.GROQ_MODEL,
+        messages=[
+            {
+                "role": "user",
+                "content": prompt
+            }
+        ],
+        temperature=0
+    )
+
+    return response.choices[0].message.content or ""
+
+
+# --------------------------------
+# SQL EXTRACTION
+# --------------------------------
 
 def extract_sql(response):
     """
@@ -100,6 +143,7 @@ def extract_sql(response):
     )
 
     for block in code_blocks:
+
         candidate = block.strip()
 
         if re.match(keyword_pattern, candidate, re.IGNORECASE):
@@ -112,6 +156,7 @@ def extract_sql(response):
     )
 
     for block in inline_blocks:
+
         candidate = block.strip()
 
         if re.match(keyword_pattern, candidate, re.IGNORECASE):
@@ -132,9 +177,13 @@ def extract_sql(response):
 
             return candidate
 
-    # No SQL found: treat response as normal text
+    # No SQL found
     return None
 
+
+# --------------------------------
+# MAIN SQL GENERATOR
+# --------------------------------
 
 def generate_sql(
     question,
@@ -146,10 +195,13 @@ def generate_sql(
     if provider is None:
         provider = config.LLM_PROVIDER
 
-    # Include previous conversation when retrieving relevant schema
+    provider = provider.lower()
+
+    # Include conversation history in retrieval
     retrieval_question = question
 
     if conversation_history:
+
         previous_context = "\n".join(
             message["content"]
             for message in conversation_history
@@ -157,18 +209,22 @@ def generate_sql(
 
         retrieval_question = previous_context + "\n" + question
 
-    # Measure RAG schema retrieval time
+    # Measure RAG retrieval time
     retrieval_start = time.perf_counter()
 
     context = build_context(retrieval_question)
 
     if timings is not None:
-        timings['rag_retrieval'] = time.perf_counter() - retrieval_start
+        timings["rag_retrieval"] = (
+            time.perf_counter() - retrieval_start
+        )
 
     if not context:
-        raise ValueError("No relevant database schema found.")
+        raise ValueError(
+            "No relevant database schema found."
+        )
 
-    # Create SQL prompt with conversation history
+    # Create SQL prompt
     prompt = create_sql_prompt(
         question,
         context,
@@ -186,19 +242,28 @@ def generate_sql(
 
         generated_response = generate_with_openai(prompt)
 
+    elif provider == "groq":
+
+        generated_response = generate_with_groq(prompt)
+
     else:
 
-        raise ValueError("Unsupported LLM provider.")
+        raise ValueError(
+            "Unsupported LLM provider. "
+            "Choose 'ollama', 'openai', or 'groq'."
+        )
 
     if timings is not None:
-        timings['sql_generation'] = time.perf_counter() - generation_start
+        timings["sql_generation"] = (
+            time.perf_counter() - generation_start
+        )
 
-    # Extract SQL from the LLM response
+    # Extract SQL from response
     cleaned_response = generated_response.strip()
 
     extracted_sql = extract_sql(cleaned_response)
 
-    # If no SQL is found, return the clarification or normal text
+    # Return clarification or normal text
     if extracted_sql is None:
         return cleaned_response
 
@@ -210,5 +275,5 @@ def generate_sql(
             f"Generated SQL rejected: {message}"
         )
 
-    # Return only the validated SQL
+    # Return validated SQL
     return extracted_sql

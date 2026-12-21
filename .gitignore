@@ -1,0 +1,34 @@
+
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+
+# Virtual environment
+venv/
+.venv/
+env/
+
+# Environment variables and secrets
+.env
+.env.*
+!.env.example
+
+# IDE and editor
+.vscode/
+.idea/
+
+# Logs and temporary files
+*.log
+*.tmp
+
+# Local database and generated data
+database/chat_history.db
+chroma_db/
+.chroma/
+
+# Python cache
+.pytest_cache/
+.mypy_cache/
+# Unrelated notebook
+1745499788188-Core Data Structures.ipynb

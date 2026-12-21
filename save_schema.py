@@ -1,0 +1,3 @@
+from database.schema_extractor import save_schema_to_json
+
+save_schema_to_json()

@@ -1,0 +1,111 @@
+{
+    "database": "company_db",
+    "tables": {
+        "departments": [
+            {
+                "column_name": "department_id",
+                "data_type": "int",
+                "is_nullable": "NO",
+                "column_key": "PRI",
+                "default": null
+            },
+            {
+                "column_name": "department_name",
+                "data_type": "varchar",
+                "is_nullable": "NO",
+                "column_key": "",
+                "default": null
+            }
+        ],
+        "employees": [
+            {
+                "column_name": "employee_id",
+                "data_type": "int",
+                "is_nullable": "NO",
+                "column_key": "PRI",
+                "default": null
+            },
+            {
+                "column_name": "employee_name",
+                "data_type": "varchar",
+                "is_nullable": "NO",
+                "column_key": "",
+                "default": null
+            },
+            {
+                "column_name": "department_id",
+                "data_type": "int",
+                "is_nullable": "YES",
+                "column_key": "MUL",
+                "default": null
+            },
+            {
+                "column_name": "salary",
+                "data_type": "decimal",
+                "is_nullable": "YES",
+                "column_key": "",
+                "default": null
+            },
+            {
+                "column_name": "joining_date",
+                "data_type": "date",
+                "is_nullable": "YES",
+                "column_key": "",
+                "default": null
+            }
+        ],
+        "sales": [
+            {
+                "column_name": "sale_id",
+                "data_type": "int",
+                "is_nullable": "NO",
+                "column_key": "PRI",
+                "default": null
+            },
+            {
+                "column_name": "employee_id",
+                "data_type": "int",
+                "is_nullable": "YES",
+                "column_key": "MUL",
+                "default": null
+            },
+            {
+                "column_name": "sale_amount",
+                "data_type": "decimal",
+                "is_nullable": "YES",
+                "column_key": "",
+                "default": null
+            },
+            {
+                "column_name": "sale_date",
+                "data_type": "date",
+                "is_nullable": "YES",
+                "column_key": "",
+                "default": null
+            },
+            {
+                "column_name": "status",
+                "data_type": "varchar",
+                "is_nullable": "YES",
+                "column_key": "",
+                "default": null
+            }
+        ]
+    },
+    "relationships": [
+        {
+            "TABLE_NAME": "employees",
+            "COLUMN_NAME": "department_id",
+            "REFERENCED_TABLE_NAME": "departments",
+            "REFERENCED_COLUMN_NAME": "department_id",
+            "CONSTRAINT_NAME": "employees_ibfk_1"
+        },
+        {
+            "TABLE_NAME": "sales",
+            "COLUMN_NAME": "employee_id",
+            "REFERENCED_TABLE_NAME": "employees",
+            "REFERENCED_COLUMN_NAME": "employee_id",
+            "CONSTRAINT_NAME": "sales_ibfk_1"
+        }
+    ]
+}

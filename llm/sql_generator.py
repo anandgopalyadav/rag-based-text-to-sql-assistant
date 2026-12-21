@@ -11,63 +11,27 @@ from llm.prompt_template import create_sql_prompt
 from rag.context_builder import build_context
 
 
-# Supported SQL command types
-SQL_KEYWORDS = (
-    "SELECT", "WITH", "INSERT", "UPDATE", "DELETE",
-    "CREATE", "ALTER", "DROP", "TRUNCATE",
-    "REPLACE", "RENAME", "GRANT", "REVOKE"
-)
-
-
-# --------------------------------
-# OLLAMA
-# --------------------------------
-
 def generate_with_ollama(prompt):
-
     url = f"{config.OLLAMA_BASE_URL}/api/chat"
 
     payload = {
         "model": config.OLLAMA_MODEL,
-        "messages": [
-            {
-                "role": "user",
-                "content": prompt
-            }
-        ],
+        "messages": [{"role": "user", "content": prompt}],
         "stream": False,
-        "options": {
-            "temperature": 0
-        }
+        "options": {"temperature": 0}
     }
 
-    response = requests.post(
-        url,
-        json=payload,
-        timeout=180
-    )
-
+    response = requests.post(url, json=payload, timeout=180)
     response.raise_for_status()
 
-    result = response.json()
+    return response.json()["message"]["content"]
 
-    return result["message"]["content"]
-
-
-# --------------------------------
-# OPENAI
-# --------------------------------
 
 def generate_with_openai(prompt):
-
     if not config.OPENAI_API_KEY:
-        raise ValueError(
-            "OpenAI API key is missing."
-        )
+        raise ValueError("OpenAI API key is missing.")
 
-    client = OpenAI(
-        api_key=config.OPENAI_API_KEY
-    )
+    client = OpenAI(api_key=config.OPENAI_API_KEY)
 
     response = client.responses.create(
         model=config.OPENAI_MODEL,
@@ -77,17 +41,11 @@ def generate_with_openai(prompt):
     return response.output_text
 
 
-# --------------------------------
-# GROQ
-# --------------------------------
-
 def generate_with_groq(prompt):
+    """Generate SQL using Groq's OpenAI-compatible API."""
 
     if not config.GROQ_API_KEY:
-        raise ValueError(
-            "Groq API key is missing. "
-            "Add GROQ_API_KEY to Streamlit Secrets or .env."
-        )
+        raise ValueError("GROQ_API_KEY is missing.")
 
     client = OpenAI(
         api_key=config.GROQ_API_KEY,
@@ -97,10 +55,7 @@ def generate_with_groq(prompt):
     response = client.chat.completions.create(
         model=config.GROQ_MODEL,
         messages=[
-            {
-                "role": "user",
-                "content": prompt
-            }
+            {"role": "user", "content": prompt}
         ],
         temperature=0
     )
@@ -108,22 +63,8 @@ def generate_with_groq(prompt):
     return response.choices[0].message.content or ""
 
 
-# --------------------------------
-# SQL EXTRACTION
-# --------------------------------
-
 def extract_sql(response):
-    """
-    Extract SQL from an LLM response.
-
-    Supports:
-    1. Raw SQL
-    2. SQL inside Markdown code blocks
-    3. SQL inside inline backticks
-    4. SQL following explanatory text
-
-    Returns None when no SQL command is found.
-    """
+    """Extract SQL from model output."""
 
     if not response or not response.strip():
         return None
@@ -131,11 +72,11 @@ def extract_sql(response):
     response = response.strip()
 
     keyword_pattern = (
-        r"(?:SELECT|WITH|INSERT|UPDATE|DELETE|CREATE|ALTER|"
+        r"\b(?:SELECT|WITH|INSERT|UPDATE|DELETE|CREATE|ALTER|"
         r"DROP|TRUNCATE|REPLACE|RENAME|GRANT|REVOKE)\b"
     )
 
-    # Case 1: SQL inside Markdown code blocks
+    # Check Markdown SQL code blocks.
     code_blocks = re.findall(
         r"```(?:sql)?\s*(.*?)```",
         response,
@@ -143,47 +84,33 @@ def extract_sql(response):
     )
 
     for block in code_blocks:
-
         candidate = block.strip()
 
         if re.match(keyword_pattern, candidate, re.IGNORECASE):
             return candidate
 
-    # Case 2: SQL inside inline backticks
-    inline_blocks = re.findall(
-        r"`([^`]+)`",
-        response
-    )
+    # Check inline code.
+    inline_blocks = re.findall(r"`([^`]+)`", response)
 
     for block in inline_blocks:
-
         candidate = block.strip()
 
         if re.match(keyword_pattern, candidate, re.IGNORECASE):
             return candidate
 
-    # Case 3: Response starts directly with SQL
+    # Check response starting directly with SQL.
     if re.match(keyword_pattern, response, re.IGNORECASE):
         return response
 
-    # Case 4: SQL starts on a new line after explanation
+    # Check SQL after explanatory text.
     lines = response.splitlines()
 
     for index, line in enumerate(lines):
-
         if re.match(keyword_pattern, line.strip(), re.IGNORECASE):
+            return "\n".join(lines[index:]).strip()
 
-            candidate = "\n".join(lines[index:]).strip()
-
-            return candidate
-
-    # No SQL found
     return None
 
-
-# --------------------------------
-# MAIN SQL GENERATOR
-# --------------------------------
 
 def generate_sql(
     question,
@@ -197,11 +124,10 @@ def generate_sql(
 
     provider = provider.lower()
 
-    # Include conversation history in retrieval
+    # Include conversation history in schema retrieval.
     retrieval_question = question
 
     if conversation_history:
-
         previous_context = "\n".join(
             message["content"]
             for message in conversation_history
@@ -209,7 +135,7 @@ def generate_sql(
 
         retrieval_question = previous_context + "\n" + question
 
-    # Measure RAG retrieval time
+    # Retrieve relevant schema.
     retrieval_start = time.perf_counter()
 
     context = build_context(retrieval_question)
@@ -220,54 +146,44 @@ def generate_sql(
         )
 
     if not context:
-        raise ValueError(
-            "No relevant database schema found."
-        )
+        raise ValueError("No relevant database schema found.")
 
-    # Create SQL prompt
+    # Build SQL prompt.
     prompt = create_sql_prompt(
         question,
         context,
         conversation_history
     )
 
-    # Measure LLM generation time
+    # Generate response using selected provider.
     generation_start = time.perf_counter()
 
     if provider == "ollama":
-
         generated_response = generate_with_ollama(prompt)
 
     elif provider == "openai":
-
         generated_response = generate_with_openai(prompt)
 
     elif provider == "groq":
-
         generated_response = generate_with_groq(prompt)
 
     else:
-
-        raise ValueError(
-            "Unsupported LLM provider. "
-            "Choose 'ollama', 'openai', or 'groq'."
-        )
+        raise ValueError("Unsupported LLM provider.")
 
     if timings is not None:
         timings["sql_generation"] = (
             time.perf_counter() - generation_start
         )
 
-    # Extract SQL from response
+    # Extract SQL from response.
     cleaned_response = generated_response.strip()
-
     extracted_sql = extract_sql(cleaned_response)
 
-    # Return clarification or normal text
+    # Return clarification messages as normal text.
     if extracted_sql is None:
         return cleaned_response
 
-    # Validate extracted SQL
+    # Validate using configured database dialect.
     is_valid, message = validate_sql(extracted_sql)
 
     if not is_valid:
@@ -275,5 +191,4 @@ def generate_sql(
             f"Generated SQL rejected: {message}"
         )
 
-    # Return validated SQL
     return extracted_sql

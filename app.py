@@ -1,10 +1,14 @@
-
 import streamlit as st
 import time
+import config
 
 from llm.sql_generator import generate_sql
 from utils.query_explainer import explain_sql_query
 from utils.conversation_memory import ConversationMemory
+
+from database.schema_extractor import get_complete_schema
+from rag.document_loader import create_table_documents, save_documents
+from rag.vector_store import store_documents
 
 from database.chat_history import (
     create_chat_tables,
@@ -28,14 +32,52 @@ st.set_page_config(
 
 
 # ==================================================
-# 2. DATABASE INITIALIZATION
+# 2. RAG INITIALIZATION
+# ==================================================
+
+@st.cache_resource
+def initialize_rag():
+    """Build the ChromaDB schema index for the configured database."""
+    print("Initializing RAG database...")
+
+    schema = get_complete_schema()
+
+    if schema is None:
+        raise RuntimeError(
+            "Could not extract database schema. "
+            "Check database settings and connectivity."
+        )
+
+    documents = create_table_documents(schema)
+
+    if not documents:
+        raise RuntimeError("No schema documents were generated.")
+
+    save_documents(documents)
+    store_documents(documents)
+
+    print(f"RAG initialized with {len(documents)} schema documents.")
+
+    return len(documents)
+
+
+try:
+    initialize_rag()
+
+except Exception as e:
+    st.error(f"RAG initialization failed: {e}")
+    st.stop()
+
+
+# ==================================================
+# 3. DATABASE INITIALIZATION
 # ==================================================
 
 create_chat_tables()
 
 
 # ==================================================
-# 3. CUSTOM UI STYLING
+# 4. CUSTOM UI STYLING
 # ==================================================
 
 st.markdown("""
@@ -106,7 +148,7 @@ hr {
 
 
 # ==================================================
-# 4. SESSION STATE INITIALIZATION
+# 5. SESSION STATE INITIALIZATION
 # ==================================================
 
 if "active_conversation_id" not in st.session_state:
@@ -120,7 +162,7 @@ if "memory" not in st.session_state:
 
 
 # ==================================================
-# 5. CONVERSATION MANAGEMENT FUNCTIONS
+# 6. CONVERSATION MANAGEMENT FUNCTIONS
 # ==================================================
 
 def refresh_conversations():
@@ -131,7 +173,6 @@ def save_user_message(question):
 
     conversation_id = st.session_state.active_conversation_id
 
-    # Create a database conversation when needed
     if conversation_id is None:
 
         conversation_id = create_conversation(
@@ -230,7 +271,6 @@ def clear_current_chat():
     conversation_id = st.session_state.active_conversation_id
 
     if conversation_id is not None:
-
         delete_conversation(conversation_id)
 
     create_new_chat()
@@ -245,14 +285,13 @@ def delete_chat(conversation_id):
 
 
 # ==================================================
-# 6. SIDEBAR
+# 7. SIDEBAR
 # ==================================================
 
 with st.sidebar:
 
     st.title("🤖 AI SQL Assistant")
 
-    # New Chat
     if st.button("+ New Chat", use_container_width=True):
 
         create_new_chat()
@@ -260,7 +299,6 @@ with st.sidebar:
 
     st.divider()
 
-    # Permanent Chat History
     st.subheader("Chat History")
 
     conversations = refresh_conversations()
@@ -301,11 +339,18 @@ with st.sidebar:
 
     st.divider()
 
-    # Settings
     st.subheader("Settings")
 
-    st.write("LLM Provider: Ollama")
-    st.write("Model: Llama 3.1")
+    st.write(f"LLM Provider: {config.LLM_PROVIDER.upper()}")
+
+    if config.LLM_PROVIDER == "groq":
+        st.write(f"Model: {config.GROQ_MODEL}")
+
+    elif config.LLM_PROVIDER == "ollama":
+        st.write(f"Model: {config.OLLAMA_MODEL}")
+
+    elif config.LLM_PROVIDER == "openai":
+        st.write(f"Model: {config.OPENAI_MODEL}")
 
     if st.button(
         "Clear Current Chat",
@@ -321,7 +366,7 @@ with st.sidebar:
 
 
 # ==================================================
-# 7. MAIN CHAT INTERFACE
+# 8. MAIN CHAT INTERFACE
 # ==================================================
 
 st.title("🤖 AI SQL Assistant")
@@ -332,7 +377,7 @@ st.caption(
 
 
 # ==================================================
-# 8. DISPLAY PREVIOUS MESSAGES
+# 9. DISPLAY PREVIOUS MESSAGES
 # ==================================================
 
 for message in st.session_state.messages:
@@ -364,7 +409,7 @@ for message in st.session_state.messages:
 
 
 # ==================================================
-# 9. USER INPUT
+# 10. USER INPUT
 # ==================================================
 
 question = st.chat_input(
@@ -376,7 +421,6 @@ if question:
 
     normalized_question = question.lower().strip()
 
-    # Display user question
     st.session_state.messages.append({
         "role": "user",
         "content": question
@@ -385,12 +429,11 @@ if question:
     with st.chat_message("user"):
         st.write(question)
 
-    # Save user question permanently
     save_user_message(question)
 
 
     # ==================================================
-    # 10. HANDLE GREETINGS WITHOUT LLM
+    # 11. HANDLE GREETINGS WITHOUT LLM
     # ==================================================
 
     greetings = {
@@ -434,7 +477,7 @@ if question:
 
 
     # ==================================================
-    # 11. HANDLE GOODBYE WITHOUT LLM
+    # 12. HANDLE GOODBYE WITHOUT LLM
     # ==================================================
 
     goodbye_messages = {
@@ -459,12 +502,19 @@ if question:
     ending_phrases = [
 
         "i want to end the conversation",
+
         "i want to end this conversation",
+
         "let's end the conversation",
+
         "lets end the conversation",
+
         "i have to go",
+
         "talk to you later",
+
         "i am leaving",
+
         "i need to go"
     ]
 
@@ -507,12 +557,11 @@ if question:
 
 
     # ==================================================
-    # 12. GENERATE SQL USING RAG + LLM
+    # 13. GENERATE SQL USING RAG + LLM
     # ==================================================
 
     try:
 
-        # Track the complete processing time for this question
         total_start = time.perf_counter()
         performance_timings = {}
 
@@ -524,14 +573,14 @@ if question:
 
             query = generate_sql(
                 question,
-                provider="ollama",
+                provider=config.LLM_PROVIDER,
                 conversation_history=history,
                 timings=performance_timings
             )
 
 
         # ==================================================
-        # 13. HANDLE CLARIFICATION RESPONSES
+        # 14. HANDLE CLARIFICATION RESPONSES
         # ==================================================
 
         if not query.strip().upper().startswith(("SELECT", "WITH")):
@@ -556,15 +605,20 @@ if question:
             save_assistant_message(query)
 
             total_elapsed = time.perf_counter() - total_start
+
             st.caption(
-                f"Performance: RAG {performance_timings.get('rag_retrieval', 0):.2f}s | SQL generation {performance_timings.get('sql_generation', 0):.2f}s | Total {total_elapsed:.2f}s"
+                f"Performance: RAG "
+                f"{performance_timings.get('rag_retrieval', 0):.2f}s | "
+                f"SQL generation "
+                f"{performance_timings.get('sql_generation', 0):.2f}s | "
+                f"Total {total_elapsed:.2f}s"
             )
 
             st.stop()
 
 
         # ==================================================
-        # 14. EXPLAIN GENERATED SQL
+        # 15. EXPLAIN GENERATED SQL
         # ==================================================
 
         with st.spinner("Preparing explanation..."):
@@ -572,13 +626,13 @@ if question:
             explanation = explain_sql_query(
                 user_question=question,
                 query=query,
-                provider="ollama",
+                provider=config.LLM_PROVIDER,
                 timings=performance_timings
             )
 
 
         # ==================================================
-        # 15. DISPLAY SQL AND EXPLANATION
+        # 16. DISPLAY SQL AND EXPLANATION
         # ==================================================
 
         with st.chat_message("assistant"):
@@ -595,17 +649,36 @@ if question:
             st.write(explanation)
 
             total_elapsed = time.perf_counter() - total_start
+
             st.divider()
+
             st.caption("Performance metrics")
+
             metric_col1, metric_col2, metric_col3, metric_col4 = st.columns(4)
-            metric_col1.metric("RAG retrieval", f"{performance_timings.get('rag_retrieval', 0):.2f}s")
-            metric_col2.metric("SQL generation", f"{performance_timings.get('sql_generation', 0):.2f}s")
-            metric_col3.metric("SQL explanation", f"{performance_timings.get('sql_explanation', 0):.2f}s")
-            metric_col4.metric("Total time", f"{total_elapsed:.2f}s")
+
+            metric_col1.metric(
+                "RAG retrieval",
+                f"{performance_timings.get('rag_retrieval', 0):.2f}s"
+            )
+
+            metric_col2.metric(
+                "SQL generation",
+                f"{performance_timings.get('sql_generation', 0):.2f}s"
+            )
+
+            metric_col3.metric(
+                "SQL explanation",
+                f"{performance_timings.get('sql_explanation', 0):.2f}s"
+            )
+
+            metric_col4.metric(
+                "Total time",
+                f"{total_elapsed:.2f}s"
+            )
 
 
         # ==================================================
-        # 16. SAVE ASSISTANT RESPONSE
+        # 17. SAVE ASSISTANT RESPONSE
         # ==================================================
 
         st.session_state.memory.add_message(

@@ -2,13 +2,11 @@
 import os
 from dotenv import load_dotenv
 
-# Load local .env values.
-# On Streamlit Cloud, values can come from st.secrets.
-load_dotenv()
+load_dotenv(override=True)
 
 
 def get_setting(name, default=None):
-    """Read a setting from environment variables or Streamlit secrets."""
+    """Read from local environment or Streamlit Cloud Secrets."""
     value = os.getenv(name)
 
     if value is not None:
@@ -21,53 +19,42 @@ def get_setting(name, default=None):
         return default
 
 
-# Database Configuration
+# Database selection: mysql locally, postgres in Streamlit Cloud
+DB_TYPE = str(get_setting("DB_TYPE", "mysql")).lower()
+
 DB_HOST = get_setting("DB_HOST", "localhost")
 DB_PORT = int(get_setting("DB_PORT", 3306))
 DB_USER = get_setting("DB_USER")
 DB_PASSWORD = get_setting("DB_PASSWORD")
-DB_NAME = get_setting("DB_NAME")
+DB_NAME = get_setting("DB_NAME", "company_db")
+DB_SSLMODE = get_setting("DB_SSLMODE", "require")
 
+# LLM selection
+LLM_PROVIDER = str(get_setting("LLM_PROVIDER", "ollama")).lower()
 
-# LLM Configuration
-# Supported providers: ollama, openai, groq
-LLM_PROVIDER = str(
-    get_setting("LLM_PROVIDER", "ollama")
-).lower()
-
-
-# Groq Configuration
 GROQ_API_KEY = get_setting("GROQ_API_KEY")
-
 GROQ_MODEL = get_setting(
     "GROQ_MODEL",
     "openai/gpt-oss-20b"
 )
 
-
-# OpenAI Configuration
 OPENAI_API_KEY = get_setting("OPENAI_API_KEY")
-
 OPENAI_MODEL = get_setting(
     "OPENAI_MODEL",
     "gpt-4.1-mini"
 )
 
-
-# Ollama Configuration
 OLLAMA_BASE_URL = get_setting(
     "OLLAMA_BASE_URL",
     "http://localhost:11434"
 )
-
-OLLAMA_MODEL = get_setting(
-    "OLLAMA_MODEL",
-    "llama3.1"
-)
+OLLAMA_MODEL = get_setting("OLLAMA_MODEL", "llama3.1")
 
 
-# Validate LLM provider
+if DB_TYPE not in ["mysql", "postgres"]:
+    raise ValueError("DB_TYPE must be 'mysql' or 'postgres'.")
+
 if LLM_PROVIDER not in ["openai", "ollama", "groq"]:
     raise ValueError(
-        "Invalid LLM_PROVIDER. Choose 'ollama', 'openai', or 'groq'."
+        "LLM_PROVIDER must be 'openai', 'ollama', or 'groq'."
     )

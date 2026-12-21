@@ -1,27 +1,27 @@
 [
     {
         "id": "schema_departments",
-        "text": "Database: company_db\n\nTable: departments\n\nColumns:\n- department_id: int (Primary Key)\n- department_name: varchar\n\nRelationships:\n- employees.department_id references departments.department_id",
+        "text": "Database: defaultdb\n\nTable: departments\n\nColumns:\n- department_id: integer (Primary Key)\n- department_name: character varying\n\nRelationships:\n- employees.department_id references departments.department_id",
         "metadata": {
-            "database": "company_db",
+            "database": "defaultdb",
             "table": "departments",
             "document_type": "database_schema"
         }
     },
     {
         "id": "schema_employees",
-        "text": "Database: company_db\n\nTable: employees\n\nColumns:\n- employee_id: int (Primary Key)\n- employee_name: varchar\n- department_id: int (Indexed / Foreign Key candidate)\n- salary: decimal\n- joining_date: date\n\nRelationships:\n- employees.department_id references departments.department_id\n- sales.employee_id references employees.employee_id",
+        "text": "Database: defaultdb\n\nTable: employees\n\nColumns:\n- employee_id: integer (Primary Key)\n- employee_name: character varying\n- department_id: integer\n- salary: numeric\n- joining_date: date\n\nRelationships:\n- employees.department_id references departments.department_id\n- sales.employee_id references employees.employee_id",
         "metadata": {
-            "database": "company_db",
+            "database": "defaultdb",
             "table": "employees",
             "document_type": "database_schema"
         }
     },
     {
         "id": "schema_sales",
-        "text": "Database: company_db\n\nTable: sales\n\nColumns:\n- sale_id: int (Primary Key)\n- employee_id: int (Indexed / Foreign Key candidate)\n- sale_amount: decimal\n- sale_date: date\n- status: varchar\n\nRelationships:\n- sales.employee_id references employees.employee_id",
+        "text": "Database: defaultdb\n\nTable: sales\n\nColumns:\n- sale_id: integer (Primary Key)\n- employee_id: integer\n- sale_amount: numeric\n- sale_date: date\n- status: character varying\n\nRelationships:\n- sales.employee_id references employees.employee_id",
         "metadata": {
-            "database": "company_db",
+            "database": "defaultdb",
             "table": "sales",
             "document_type": "database_schema"
         }
